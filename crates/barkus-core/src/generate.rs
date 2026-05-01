@@ -9,7 +9,7 @@ use crate::ir::grammar::{GrammarIr, Modifier, Symbol, TerminalKind};
 use crate::ir::ids::{NodeId, ProductionId, SymbolId};
 use crate::profile::Profile;
 use crate::tape::map::TapeMap;
-use crate::tape::{DecisionTape, TapeReader, TapeWriter};
+use crate::tape::{encode_residue_byte, DecisionTape, TapeReader, TapeWriter};
 
 /// Pick an alternative index proportional to per-alternative `weight`.
 ///
@@ -429,15 +429,8 @@ fn emit_terminal_gen<H: SemanticHooks>(
                         .iter()
                         .map(|a| a.weight),
                     rng,
-                ) as u16;
-                // Sample uniformly among bytes b ∈ [0, 256) with
-                // `b % n_alts == chosen_alt`. u16 arithmetic avoids the u8
-                // wrap that, when `256 % n_alts != 0`, would silently shift
-                // chosen_alt onto a neighbouring alternative.
-                let n = n_alts as u16;
-                let count = 256u16 / n + u16::from(chosen_alt < 256u16 % n);
-                let k = rng.random_range(0..count);
-                (chosen_alt + n * k) as u8
+                );
+                encode_residue_byte(chosen_alt, n_alts, rng)
             } else {
                 rng.random::<u8>()
             };

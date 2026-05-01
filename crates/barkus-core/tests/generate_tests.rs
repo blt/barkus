@@ -734,3 +734,42 @@ fn weighted_token_pool_zero_weight_with_three_alts() {
         "zero-weight token-pool alternative was selected {zero_hits} times"
     );
 }
+
+/// For any `n_alts` in `2..=256`, the alternative selected during
+/// generation must equal the one decoded back from the tape — including
+/// values where `256 % n_alts != 0`.
+#[test]
+fn roundtrip_preserved_for_non_power_of_two_alts() {
+    for n in [3usize, 5, 6, 7] {
+        let mut symbols = Vec::new();
+        let lits: Vec<SymbolId> = (0..n)
+            .map(|i| lit_sym(&mut symbols, &[b'a' + i as u8]))
+            .collect();
+        let alts: Vec<Alternative> = lits.iter().map(|&s| simple_alt(s)).collect();
+
+        let mut ir = GrammarIr {
+            productions: vec![Production {
+                id: ProductionId(0),
+                name: "S".into(),
+                alternatives: alts,
+                attrs: ProductionAttrs::default(),
+            }],
+            symbols,
+            start: ProductionId(0),
+            token_pools: Vec::new(),
+        };
+        compute_min_depths(&mut ir);
+
+        let profile = Profile::default();
+        for seed in 0..5_000u64 {
+            let mut rng = SmallRng::seed_from_u64(seed);
+            let (ast_gen, tape, _) = generate(&ir, &profile, &mut rng).unwrap();
+            let (ast_dec, _) = decode(&ir, &profile, &tape.bytes).unwrap();
+            assert_eq!(
+                ast_gen.serialize(),
+                ast_dec.serialize(),
+                "round-trip mismatch at n={n}, seed={seed}"
+            );
+        }
+    }
+}
